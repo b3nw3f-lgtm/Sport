@@ -29,8 +29,8 @@
   #coach .c1{font-size:clamp(24px,7.5vw,38px);font-weight:800;line-height:1.15}
   #coach .c2{font-size:15px;opacity:.92;margin-top:2px;font-variant-numeric:tabular-nums}
   #coach .ok{color:#b2f2bb} #coach .warn{color:#ffe066} #coach .bad{color:#ffa8a8}
-  body[data-mode=plan] #live{height:20vh}
-  body[data-mode=plan] #rowdata b{font-size:22px}
+  body[data-mode=plan] #live,body[data-mode=power] #live{height:20vh}
+  body[data-mode=plan] #rowdata b,body[data-mode=power] #rowdata b{font-size:22px}
   #bar{height:8px;background:rgba(255,255,255,.25);border-radius:4px;overflow:hidden}
   #bar div{height:100%;width:0;background:#fff}
   #btns{display:flex;gap:10px}
@@ -46,7 +46,7 @@
   #start p{margin:0;opacity:.75;max-width:30em;font-size:14px;line-height:1.4}
   #start button{flex:none;width:100%;max-width:320px;font-size:22px}
   #modes{display:flex;gap:8px;width:100%;max-width:320px}
-  #start #modes button{flex:1;width:auto;font-size:17px;padding:12px 4px;background:rgba(255,255,255,.15);color:#fff}
+  #start #modes button{flex:1;width:auto;font-size:15px;padding:12px 4px;background:rgba(255,255,255,.15);color:#fff}
   #start #modes button.on{background:#fff;color:#111}
   #presets{display:flex;gap:8px;width:100%;max-width:320px}
   #start #presets button{flex:1;width:auto;font-size:16px;padding:10px 4px;background:rgba(255,255,255,.15);color:#fff}
@@ -68,8 +68,8 @@
 <body class="run">
 <div id="start">
   <h1>Rudern</h1>
-  <p>Offen oder mit Timer. Zeigt Schlagzahl vom Rudergerät und deinen Puls. Gespeichert werden Zeit, Schlagzahl, Puls und Verlauf.</p>
-  <div id="modes"><button id="mPlan">Plan 45</button><button id="mOpen">Offen</button><button id="mTimer">Timer</button></div>
+  <p>Geführter Plan, offen oder mit Timer. Zeigt Schlagzahl vom Rudergerät und deinen Puls. Gespeichert werden Zeit, Schlagzahl, Puls und Verlauf.</p>
+  <div id="modes"><button id="mPlan">Plan 45</button><button id="mPower">Power 30</button><button id="mOpen">Offen</button><button id="mTimer">Timer</button></div>
   <p id="planinfo" class="hide"></p>
   <div id="presets" class="hide"><button data-m="20">20</button><button data-m="30">30</button><button data-m="45">45</button><button data-m="60">60</button></div>
   <label class="row hide" id="minrow">Dauer <input id="mins" type="number" inputmode="numeric" min="1" max="300" value="30"> min</label>
@@ -117,30 +117,53 @@ const $=id=>document.getElementById(id);
 
 // ===== Einstellungen =====
 let MODE="plan";
-// ===== Plan 45: Grundlagenausdauer, Pace-geführt =====
-// lo = schnellste erlaubte Pace, hi = langsamste (Sek./500 m)
-const PLAN=[
-  {name:"Einrollen",von:0,bis:300,lo:155,hi:180,ziel:"2:45",cap:false},
-  {name:"Grundlage",von:300,bis:2400,lo:150,hi:165,ziel:"2:37",cap:true},
-  {name:"Auslaufen",von:2400,bis:2700,lo:170,hi:260,ziel:"3:00",cap:false}
+// ===== Geführte Pläne (Pace-geführt) =====
+// lo = schnellste erlaubte Pace, hi = langsamste (Sek./500 m), zs = Ziel-Pace in Sek.
+const PLAN45=[
+  {name:"Einrollen",von:0,bis:300,lo:155,hi:180,ziel:"2:45",zs:165,cap:false},
+  {name:"Grundlage",von:300,bis:2400,lo:150,hi:165,ziel:"2:37",zs:157,cap:true,drift:true},
+  {name:"Auslaufen",von:2400,bis:2700,lo:170,hi:260,ziel:"3:00",zs:180,cap:false}
 ];
-const PLAN_SEK=2700;
+// Power 30: Ø 2:15 /500 m inkl. Einfahren und Ausrollen (Soll ca. 6.690 m)
+function buildPower(){
+  const a=[{name:"Einfahren",von:0,bis:300,lo:135,hi:155,ziel:"2:25",zs:145}];
+  let x=300;
+  for(let i=1;i<=5;i++){
+    a.push({name:"Hart "+i+"/5",von:x,bis:x+180,lo:100,hi:130,ziel:"2:07",zs:127});x+=180;
+    a.push({name:"Locker "+i+"/5",von:x,bis:x+60,lo:135,hi:150,ziel:"2:22",zs:142});x+=60;
+  }
+  a.push({name:"Endspurt",von:x,bis:x+120,lo:100,hi:135,ziel:"2:12",zs:132});x+=120;
+  a.push({name:"Ausrollen",von:x,bis:x+180,lo:140,hi:220,ziel:"2:30",zs:150});
+  return a;
+}
+const PLANS={
+  plan:{titel:"Plan 45",phasen:PLAN45,win:15,soll:false},
+  power:{titel:"Power 30",phasen:buildPower(),win:8,soll:true}
+};
+let PLAN=PLAN45,PLAN_SEK=2700;
+const isPlan=()=>!!PLANS[MODE];
+function usePlan(){if(PLANS[MODE]){PLAN=PLANS[MODE].phasen;PLAN_SEK=PLAN[PLAN.length-1].bis;}}
+function sollM(tt){return PLAN.reduce((s,ph)=>s+Math.max(0,Math.min(tt,ph.bis)-ph.von)*500/ph.zs,0);}
 let cbPace=[],cbHr=[],lastPh=-1,coachHtml="";
 function planIdx(tt){let i=0;while(i<PLAN.length-1&&tt>=PLAN[i].bis)i++;return i;}
-function planInfo(){$("planinfo").textContent="45 Min: 5 Min einrollen (Pace 2:45) → 35 Min Grundlage (Pace 2:37, Puls max. "+Math.round(.75*hrmax())+") → 5 Min auslaufen (3:00). Die App sagt dir live, ob du schneller oder langsamer rudern sollst.";}
-try{const v=localStorage.getItem("rudern_mode_v2");if(v==="open"||v==="timer"||v==="plan")MODE=v;const m=parseInt(localStorage.getItem("rudern_mins"));if(m>=1&&m<=300)$("mins").value=m;}catch(e){}
+function planInfo(){
+  if(MODE==="power"){$("planinfo").textContent="30 Min, Ø 2:15: 5 Min einfahren (2:25) → 5× 3 Min hart (2:07) / 1 Min locker (2:22) → 2 Min Endspurt (2:12) → 3 Min ausrollen (2:30). Ziel mind. 6.690 m. Die App zeigt live, ob du vor oder hinter dem Plan liegst.";return;}
+  $("planinfo").textContent="45 Min: 5 Min einrollen (Pace 2:45) → 35 Min Grundlage (Pace 2:37, Puls max. "+Math.round(.75*hrmax())+") → 5 Min auslaufen (3:00). Die App sagt dir live, ob du schneller oder langsamer rudern sollst.";
+}
+try{const v=localStorage.getItem("rudern_mode_v2");if(v==="open"||v==="timer"||v==="plan"||v==="power")MODE=v;const m=parseInt(localStorage.getItem("rudern_mins"));if(m>=1&&m<=300)$("mins").value=m;}catch(e){}
 try{const v=parseInt(localStorage.getItem("spinning_hrmax"));if(v>=140&&v<=220)$("hrmax").value=v;}catch(e){}
 function hrmax(){const v=parseInt($("hrmax").value);return v>=140&&v<=220?v:182;}
 function mins(){const v=parseInt($("mins").value);return v>=1&&v<=300?v:30;}
 function setMode(m){
   MODE=m;try{localStorage.setItem("rudern_mode_v2",m);}catch(e){}
   document.body.dataset.mode=m;
-  $("mPlan").classList.toggle("on",m==="plan");$("mOpen").classList.toggle("on",m==="open");
+  usePlan();
+  $("mPlan").classList.toggle("on",m==="plan");$("mPower").classList.toggle("on",m==="power");$("mOpen").classList.toggle("on",m==="open");
   $("mTimer").classList.toggle("on",m==="timer");
   $("presets").classList.toggle("hide",m!=="timer");$("minrow").classList.toggle("hide",m!=="timer");
-  $("planinfo").classList.toggle("hide",m!=="plan");planInfo();
+  $("planinfo").classList.toggle("hide",!isPlan());planInfo();
 }
-$("mPlan").onclick=()=>setMode("plan");$("mOpen").onclick=()=>setMode("open");$("mTimer").onclick=()=>setMode("timer");
+$("mPlan").onclick=()=>setMode("plan");$("mPower").onclick=()=>setMode("power");$("mOpen").onclick=()=>setMode("open");$("mTimer").onclick=()=>setMode("timer");
 document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{$("mins").value=b.dataset.m;});
 $("hrmax").onchange=()=>{try{localStorage.setItem("spinning_hrmax",String(hrmax()));}catch(e){}planInfo();};
 $("mins").onchange=()=>{try{localStorage.setItem("rudern_mins",String(mins()));}catch(e){}};
@@ -311,13 +334,14 @@ function gaUpdate(){
 function cbPush(){
   if(rowActive()&&rowNow.pace>0&&rowNow.pace<400)cbPace.push([t,rowNow.pace]);
   if(hrNow)cbHr.push([t,hrNow]);
-  while(cbPace.length&&t-cbPace[0][0]>15)cbPace.shift();
+  const win=PLANS[MODE]?PLANS[MODE].win:15;
+  while(cbPace.length&&t-cbPace[0][0]>win)cbPace.shift();
   while(cbHr.length&&t-cbHr[0][0]>20)cbHr.shift();
 }
 const avgOf=a=>a.length?a.reduce((p,c)=>p+c[1],0)/a.length:0;
 function coachUpdate(){
   const el=$("coach");
-  if(MODE!=="plan"||!active){el.classList.add("hide");return;}
+  if(!isPlan()||!active){el.classList.add("hide");return;}
   el.classList.remove("hide");
   const ph=PLAN[planIdx(t)],pc=avgOf(cbPace),hr=avgOf(cbHr),cap=Math.round(.75*hrmax());
   let msg,cls="";
@@ -327,7 +351,9 @@ function coachUpdate(){
   else if(pc<ph.lo){msg="⬇ zu schnell – ruhiger ziehen";cls="bad";}
   else if(pc>ph.hi){msg="⬆ etwas mehr Druck";cls="warn";}
   else{msg="✅ Pace passt";cls="ok";}
-  const h='<div class="c1 '+cls+'">'+msg+'</div><div class="c2">Ziel '+ph.ziel+' /500 m · jetzt '+(pc?mmss(pc):"–")+(ph.cap?" · Puls ≤ "+cap:"")+'</div>';
+  let extra="";
+  if(PLANS[MODE].soll&&rowBase&&rowDev){const d=Math.round((rowNow.dist-rowBase.dist)-sollM(t));extra=" · "+(d>=0?d+" m vor":(-d)+" m hinter")+" Plan";}
+  const h='<div class="c1 '+cls+'">'+msg+'</div><div class="c2">Ziel '+ph.ziel+' /500 m · jetzt '+(pc?mmss(pc):"–")+(ph.cap?" · Puls ≤ "+cap:"")+extra+'</div>';
   if(h!==coachHtml){coachHtml=h;el.innerHTML=h;}
 }
 function updateLive(){
@@ -337,11 +363,11 @@ function updateLive(){
 }
 // ===== Anzeige =====
 function draw(){
-  const timed=MODE!=="open",ph=MODE==="plan"?PLAN[planIdx(t)]:null;
+  const timed=MODE!=="open",ph=isPlan()?PLAN[planIdx(t)]:null;
   const s=timed?Math.max(0,P-t):t;
   $("time").textContent=mmss(timed?Math.ceil(s):s);
   $("label").textContent=paused?"Pause":(ph?ph.name+" · noch "+mmss(Math.ceil(Math.max(0,ph.bis-t))):(timed?"Noch":"Zeit"));
-  $("top").firstElementChild.textContent=MODE==="plan"?"Plan 45":(MODE==="timer"?"Timer "+mmss(P):"Offen");
+  $("top").firstElementChild.textContent=isPlan()?PLANS[MODE].titel:(MODE==="timer"?"Timer "+mmss(P):"Offen");
   $("stepinfo").textContent=timed?"gerudert "+mmss(t):"";
   if(timed&&P>0){$("bar").classList.remove("hide");$("bar").firstElementChild.style.width=(100*Math.min(1,t/P))+"%";}
   coachUpdate();
@@ -361,7 +387,7 @@ function tick(){
   if(paused||!active)return;
   const before=Math.ceil(P-t);
   t+=Math.min(dt,5);
-  if(MODE==="plan"){cbPush();const ix=planIdx(t);if(ix!==lastPh){if(lastPh>=0)bellUp();lastPh=ix;}}
+  if(isPlan()){cbPush();const ix=planIdx(t);if(ix!==lastPh){if(lastPh>=0)bellUp();lastPh=ix;}}
   if(hrNow){
     hrS+=hrNow*dt;hrT+=dt;zoneSec[zoneOf(hrNow)]+=dt;
     if(hrNow>hrMaxSeen)hrMaxSeen=hrNow;if(hrNow<hrMinSeen)hrMinSeen=hrNow;
@@ -373,13 +399,14 @@ function tick(){
   if(MODE!=="open"){
     const after=Math.ceil(Math.max(P-t,0));
     if(after!==before&&after>0&&after<=3)beep();
+    else if(MODE==="power"){const pb=PLAN[planIdx(t)].bis,r1=Math.ceil(pb-t),r0=Math.ceil(pb-(t-Math.min(dt,5)));if(r1!==r0&&r1>0&&r1<=3)beep();}
     if(t>=P){t=P;finish();return;}
   }
   draw();
 }
 function begin(){
   ensureAudio();
-  P=MODE==="plan"?PLAN_SEK:mins()*60;
+  usePlan();P=isPlan()?PLAN_SEK:mins()*60;
   $("start").classList.add("hide");
   cbPace=[];cbHr=[];lastPh=-1;coachHtml="";
   t=0;series=[];lastSample=-99;hrS=0;hrT=0;hrMaxSeen=0;hrMinSeen=999;zoneSec=[0,0,0,0,0];
@@ -446,8 +473,9 @@ function planResult(){
   const tEnd=Math.round(t);
   const phasen=PLAN.map(ph=>Object.assign({name:ph.name,vonSek:ph.von,bisSek:Math.min(ph.bis,tEnd),zielPace:ph.ziel},segStats(ph.von,ph.bis)||{}));
   let drift=null;
-  const gS=PLAN[1].von,gE=Math.min(PLAN[1].bis,tEnd);
-  if(gE-gS>=600){
+  const gp=PLAN.find(ph=>ph.drift);
+  const gS=gp?gp.von:0,gE=gp?Math.min(gp.bis,tEnd):0;
+  if(gp&&gE-gS>=600){
     const mid=gS+(gE-gS)/2,a=segStats(gS,mid),b=segStats(mid,gE);
     if(a&&b&&a.pulsAvg&&b.pulsAvg&&a.paceSekPro500m&&b.paceSekPro500m){
       const ef=x=>(1/x.paceSekPro500m)/x.pulsAvg;
@@ -459,6 +487,7 @@ function planResult(){
 function planText(){
   const p=result.plan;if(!p)return "";
   let s="\n"+p.phasen.map(f=>f.name+": "+(f.paceSekPro500m?"Pace "+mmss(f.paceSekPro500m):"Pace –")+" (Ziel "+f.zielPace+")"+(f.pulsAvg?" · Puls Ø "+f.pulsAvg:"")+(f.wattAvg!=null?" · "+f.wattAvg+" W":"")).join("\n");
+  if(MODE==="power"&&result.rudern&&result.rudern.meter!=null){const so=Math.round(sollM(PLAN_SEK)),m=result.rudern.meter;s+="\nZiel mind. "+so+" m (Ø 2:15) · geschafft "+m+" m → "+(m>=so?"✅ Ziel erreicht":"noch "+(so-m)+" m gefehlt");}
   const d=p.grundlageDrift;
   if(d)s+="\nGrundlage 1. Hälfte: Pace "+mmss(d.paceHaelfte1)+" · Puls "+d.pulsHaelfte1+"\nGrundlage 2. Hälfte: Pace "+mmss(d.paceHaelfte2)+" · Puls "+d.pulsHaelfte2+"\nEntkopplung "+d.entkopplungProzent+" % ("+(d.entkopplungProzent<5?"gut, unter 5 %":d.entkopplungProzent<10?"mittel":"hoch – Basis noch im Aufbau oder müde")+")";
   return s;
@@ -476,10 +505,10 @@ function buildResult(){
       wattAvg:rowWT>0?Math.round(rowWS/rowWT):null,paceAvgSekPro500m:(rowBase&&rowNow.dist-rowBase.dist>50)?Math.round(t/(rowNow.dist-rowBase.dist)*500):null,rohdatenHex:rowRaw}:null,
     verlaufSpalten:["sek","puls","schlaegeProMin","sekPro500m","watt","meter"],
     verlauf:series};
-  if(MODE==="plan")result.plan=planResult();
+  if(isPlan())result.plan=planResult();
   $("summary").textContent=result.datum+"  "+result.start+"–"+result.ende+"\n"+
     "Zeit: "+mmss(result.gesamtSek)+(MODE!=="open"?" (Ziel "+mmss(P)+")":"")+
-    (result.rudern?"\nSchläge/Min Ø "+result.rudern.schlaegeProMinAvg+" · max "+result.rudern.schlaegeProMinMax+(result.rudern.schlaege!==null?" · "+result.rudern.schlaege+" Schläge · "+result.rudern.meter+" m":"")+(result.rudern.wattAvg!==null?" · Ø "+result.rudern.wattAvg+" W":"")+(result.rudern.paceAvgSekPro500m?"\nØ Pace "+mmss(result.rudern.paceAvgSekPro500m)+" /500 m":""):"")+(MODE==="plan"?planText():halves())+
+    (result.rudern?"\nSchläge/Min Ø "+result.rudern.schlaegeProMinAvg+" · max "+result.rudern.schlaegeProMinMax+(result.rudern.schlaege!==null?" · "+result.rudern.schlaege+" Schläge · "+result.rudern.meter+" m":"")+(result.rudern.wattAvg!==null?" · Ø "+result.rudern.wattAvg+" W":"")+(result.rudern.paceAvgSekPro500m?"\nØ Pace "+mmss(result.rudern.paceAvgSekPro500m)+" /500 m":""):"")+(isPlan()?planText():halves())+
     (avg?"\nPuls Ø "+avg+" · max "+hrMaxSeen+" · min "+result.puls.min+" bpm\n"+
       ZNAME.map((n,i)=>n+": "+mmss(zs[i])).join("\n"):"\nKein Puls aufgezeichnet");
   $("summary").classList.remove("hide");$("save").classList.remove("hide");
@@ -535,7 +564,7 @@ function loadState(){try{const j=localStorage.getItem(KEY);return j?JSON.parse(j
 function resume(){
   const sv=loadState();if(!sv)return;
   ensureAudio();
-  MODE=sv.mode;P=sv.P;t=sv.t;paused=!!sv.paused;series=sv.series||[];
+  MODE=sv.mode;usePlan();P=sv.P;t=sv.t;paused=!!sv.paused;series=sv.series||[];
   hrS=sv.hrS;hrT=sv.hrT;hrMaxSeen=sv.hrMaxSeen;hrMinSeen=sv.hrMinSeen;zoneSec=sv.zoneSec;lastSample=sv.lastSample;
   if(!paused)t+=(Date.now()-sv.savedAt)/1000;   // Zeit lief weiter (ohne Puls)
   sessionStart=new Date(sv.sessionStart);
@@ -557,7 +586,7 @@ window.addEventListener("beforeunload",e=>{ if(active){e.preventDefault();e.retu
   const sv=loadState();
   if(!sv||typeof sv.t!=="number"||Date.now()-sv.savedAt>3*3600e3){ if(sv)clearState(); return; }
   const ago=Math.round((Date.now()-sv.savedAt)/1000);
-  $("resumeinfo").textContent="Gespeicherter Stand von vor "+mmss(ago)+": Fahrzeit "+mmss(sv.t+(sv.paused?0:ago))+" ("+(sv.mode==="plan"?"Plan 45":sv.mode==="timer"?"Timer "+mmss(sv.P):"offen")+").";
+  $("resumeinfo").textContent="Gespeicherter Stand von vor "+mmss(ago)+": Fahrzeit "+mmss(sv.t+(sv.paused?0:ago))+" ("+(PLANS[sv.mode]?PLANS[sv.mode].titel:sv.mode==="timer"?"Timer "+mmss(sv.P):"offen")+").";
   $("resumebox").classList.remove("hide");
   $("go").textContent="Neu starten";$("go").classList.remove("primary");
 })();
