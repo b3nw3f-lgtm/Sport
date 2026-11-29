@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Laufband</title>
+<style>
+  :root{--bg:#10141a;--fg:#f2f5f8}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overscroll-behavior:none;touch-action:manipulation;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+  body{display:flex;flex-direction:column;padding:16px;gap:10px;transition:background .3s}
+  body.run{background:#0b7285} body.pause{background:#495057} body.done{background:#2f9e44}
+  body.run.ga{background:#1f9d3a}
+  #top{display:flex;justify-content:space-between;align-items:center;font-size:14px;opacity:.9;gap:8px}
+  #awake{text-align:center;font-size:12px;opacity:.8;min-height:1.2em}
+  #awake.warn{opacity:1;background:rgba(0,0,0,.35);border-radius:8px;padding:6px 8px;font-size:13px}
+  #main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+  #label{font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+  #time{font-size:clamp(64px,19vw,130px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+  #live{width:100%;max-width:520px;height:22vh;background:rgba(0,0,0,.2);border-radius:12px;flex:none}
+  #hr{font-size:clamp(46px,16vw,90px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+  #zone{font-size:18px;opacity:.95;min-height:1.4em}
+  #zone.ga{font-size:26px;font-weight:800;opacity:1;background:#fff;color:#0a7a2a;border-radius:12px;padding:6px 12px}
+  #stats{font-size:16px;opacity:.9;min-height:1.4em;font-variant-numeric:tabular-nums}
+  #tmdata{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;width:100%;max-width:420px}
+  #tmdata div{display:flex;flex-direction:column;font-size:13px;opacity:.95}
+  #tmdata b{font-size:26px;font-variant-numeric:tabular-nums}
+  #bar{height:8px;background:rgba(255,255,255,.25);border-radius:4px;overflow:hidden}
+  #bar div{height:100%;width:0;background:#fff}
+  #btns{display:flex;gap:10px}
+  button{flex:1;padding:18px 8px;font-size:18px;font-weight:600;border:0;border-radius:14px;background:rgba(255,255,255,.2);color:#fff}
+  button.primary{background:#fff;color:#111}
+  button:active{transform:scale(.97)}
+  button.mini{flex:none;padding:4px 12px;font-size:13px;border-radius:10px}
+  #summary{width:100%;max-width:520px;max-height:34vh;overflow:auto;text-align:left;font-size:14px;line-height:1.5;background:rgba(0,0,0,.2);border-radius:12px;padding:10px 12px;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
+  #spark{width:100%;max-width:520px;aspect-ratio:300/182;background:rgba(0,0,0,.2);border-radius:12px}
+  #save{width:100%;flex:none;padding:22px 8px;font-size:22px;background:#fff;color:#111;border-radius:18px}
+  #start{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;z-index:5;overflow:auto}
+  #start h1{margin:0;font-size:30px}
+  #start p{margin:0;opacity:.75;max-width:30em;font-size:14px;line-height:1.4}
+  #start button{flex:none;width:100%;max-width:320px;font-size:22px}
+  #modes,#presets{display:flex;gap:8px;width:100%;max-width:320px}
+  #start #modes button,#start #presets button{flex:1;width:auto;font-size:16px;padding:12px 4px;background:rgba(255,255,255,.15);color:#fff}
+  #start #modes button.on{background:#fff;color:#111}
+  .row{display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px}
+  .row input{width:80px;padding:8px;font-size:18px;border-radius:8px;border:0;text-align:center}
+  #start #hrbtn,#start #tmbtn{font-size:16px;padding:12px 8px;background:rgba(255,255,255,.15);color:#fff}
+  #start #tmall{font-size:13px;padding:8px;background:transparent;color:#fff;opacity:.8;text-decoration:underline}
+  #hrinfo,#tminfo{font-size:13px}
+  #wakevid{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.02;pointer-events:none}
+  .hide{display:none!important}
+</style>
+</head>
+<body class="run">
+<div id="start">
+  <h1>Laufband</h1>
+  <p>Test: Zeittraining am Laufband. Zeigt Tempo, Distanz und Steigung vom Laufband plus deinen Puls. Gespeichert werden Zeit, Strecke, Puls und Verlauf.</p>
+  <div id="modes"><button id="mTimer">Timer</button><button id="mOpen">Offen</button></div>
+  <div id="presets"><button data-m="10">10</button><button data-m="20">20</button><button data-m="30">30</button><button data-m="45">45</button></div>
+  <label class="row" id="minrow">Dauer <input id="mins" type="number" inputmode="numeric" min="1" max="300" value="30"> min</label>
+  <label class="row">Max-Puls <input id="hrmax" type="number" inputmode="numeric" min="140" max="220" value="182"> bpm</label>
+  <button id="hrbtn">❤️ Pulsgurt verbinden</button>
+  <p id="hrinfo">Optional: Brustgurt per Bluetooth (Chrome). Ohne Gurt wird der Puls vom Laufband genutzt, falls es einen liefert.</p>
+  <button id="tmbtn">🏃 Laufband verbinden</button>
+  <button id="tmall">Laufband nicht in der Liste? Alle Geräte anzeigen</button>
+  <p id="tminfo">Laufband einschalten (Name z. B. „FIT-7445“), dann antippen. Die Hersteller-App sollte geschlossen sein.</p>
+  <button class="primary" id="go">Start</button>
+</div>
+
+<div id="top"><span id="modetxt"></span><span id="stepinfo"></span><button id="end" class="mini">Beenden</button></div>
+<div id="awake"></div>
+<div id="main">
+  <div id="label"></div>
+  <div id="time">0:00</div>
+  <div id="tmdata" class="hide"></div>
+  <svg id="live" class="hide" viewBox="0 0 300 182"></svg>
+  <div id="hr"></div>
+  <div id="zone"></div>
+  <div id="stats"></div>
+</div>
+<div id="bar" class="hide"><div></div></div>
+<svg id="spark" class="hide" viewBox="0 0 300 182"></svg>
+<div id="summary" class="hide"></div>
+<button id="save" class="hide">💾 Ergebnis speichern (Drive)</button>
+<div id="btns">
+  <button id="pause" class="primary">Pause</button>
+</div>
+
+<video id="wakevid" muted playsinline loop webkit-playsinline>
+  <source src="data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHiEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHM7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAYkuwHrZd0ZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgibCBELqBEJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYgAYkuwHrZd0WfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnWo54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiJmEiAICAAwNYAD+/6tQgBxTu2uRu4+zgQC3iveBAfGCAZ/wgQM=" type="video/webm">
+  <source src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMVbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAAg8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABYoAAAWKAAAABhzdHRzAAAAAAAAAAEAAAABAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAALFAAAAAQAAABRzdGNvAAAAAAAAAAEAAANFAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAs1tZGF0AAACrQYF//+p3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAQZYiEABX//vfJ78Cm69vfgQ==" type="video/mp4">
+</video>
+
+<script>
+const p2=n=>String(n).padStart(2,"0");
+const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+":"+p2(m):m)+":"+p2(s%60);};
+const dstr=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+const tstr=d=>p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds());
+const $=id=>document.getElementById(id);
+const paceOf=kmh=>kmh>0.5?3600/kmh:0;   // Sek. pro km
+
+// ===== Einstellungen =====
+let MODE="timer";
+try{const v=localStorage.getItem("laufband_mode_v1");if(v==="open"||v==="timer")MODE=v;const m=parseInt(localStorage.getItem("laufband_mins"));if(m>=1&&m<=300)$("mins").value=m;}catch(e){}
+try{const v=parseInt(localStorage.getItem("spinning_hrmax"));if(v>=140&&v<=220)$("hrmax").value=v;}catch(e){}
+function hrmax(){const v=parseInt($("hrmax").value);return v>=140&&v<=220?v:182;}
+function mins(){const v=parseInt($("mins").value);return v>=1&&v<=300?v:30;}
+function setMode(m){
+  MODE=m;try{localStorage.setItem("laufband_mode_v1",m);}catch(e){}
+  $("mTimer").classList.toggle("on",m==="timer");$("mOpen").classList.toggle("on",m==="open");
+  $("presets").classList.toggle("hide",m!=="timer");$("minrow").classList.toggle("hide",m!=="timer");
+}
+$("mTimer").onclick=()=>setMode("timer");$("mOpen").onclick=()=>setMode("open");
+document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{$("mins").value=b.dataset.m;try{localStorage.setItem("laufband_mins",b.dataset.m);}catch(e){}});
+$("hrmax").onchange=()=>{try{localStorage.setItem("spinning_hrmax",String(hrmax()));}catch(e){}};
+$("mins").onchange=()=>{try{localStorage.setItem("laufband_mins",String(mins()));}catch(e){}};
+setMode(MODE);
+
+// ===== Audio =====
+let ac;
+function ensureAudio(){ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=="running") ac.resume(); }
+function tone(freq,t0,dur,gain=.4,type="sine"){
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=freq;o.connect(g);g.connect(ac.destination);
+  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(gain,t0+.005);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  o.start(t0);o.stop(t0+dur+.05);
+}
+function bellUp(){ensureAudio();const t=ac.currentTime;[[880,0],[1318,.22]].forEach(([f,d])=>{tone(f,t+d,1.2,.45);tone(f*2,t+d,.8,.18);tone(f*3,t+d,.5,.08);});}
+function beep(){ensureAudio();tone(1000,ac.currentTime,.12,.3,"square");}
+function doneJingle(){ensureAudio();const t=ac.currentTime;[784,988,1175,1568].forEach((f,i)=>tone(f,t+i*.18,.9,.4));}
+
+// ===== Bildschirm anlassen =====
+let wakeLock=null, wlPending=false, running=false;
+const vid=$("wakevid");
+vid.muted=true;vid.setAttribute("playsinline","");vid.setAttribute("webkit-playsinline","");
+function awakeStatus(){
+  const el=$("awake");
+  if(!running){el.textContent="";el.className="";return;}
+  const vidOk=!vid.paused&&!vid.ended;
+  if(wakeLock||vidOk){el.textContent="🔆 Bildschirm bleibt an ("+(wakeLock?"Wake-Lock":"Video")+")";el.className="";}
+  else{el.textContent="⚠️ Bildschirm-Sperre nicht verhindert – hier tippen, sonst Auto-Sperre am Gerät auf „Nie“ stellen";el.className="warn";}
+}
+function keepAwake(){
+  if(!running)return;
+  if(vid.paused){ try{const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(e){} }
+  if("wakeLock" in navigator && !wakeLock && !wlPending){
+    wlPending=true;
+    navigator.wakeLock.request("screen").then(l=>{
+      wakeLock=l;
+      l.addEventListener("release",()=>{wakeLock=null;awakeStatus();if(running&&document.visibilityState==="visible")keepAwake();});
+    }).catch(()=>{}).finally(()=>{wlPending=false;awakeStatus();});
+  }
+  setTimeout(awakeStatus,600);
+}
+function releaseAwake(){
+  running=false;
+  if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}
+  try{vid.pause();}catch(e){}
+  awakeStatus();
+}
+vid.addEventListener("playing",awakeStatus);
+vid.addEventListener("pause",awakeStatus);
+$("awake").addEventListener("click",keepAwake);
+document.addEventListener("pointerdown",()=>{ if(running){ensureAudio();keepAwake();} },true);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&running){ensureAudio();keepAwake();} });
+setInterval(()=>{ if(running) keepAwake(); },5000);
+
+// ===== Zustand =====
+let active=false,paused=false,timer=null,lastTick=0;
+let t=0,P=0,sessionStart=null,result=null;
+let series=[],lastSample=-99,hrS=0,hrT=0,hrMaxSeen=0,hrMinSeen=999,zoneSec=[0,0,0,0,0];
+let hrDev=null,hrNow=0;
+const ZNAME=["Z1 sehr locker","Z2 locker","Z3 mittel","Z4 hart","Z5 maximal"];
+const ZLIM=[.60,.70,.80,.90];
+function zoneOf(bpm){const f=bpm/hrmax();let z=0;while(z<4&&f>=ZLIM[z])z++;return z;}
+
+// ===== Puls (Bluetooth-Brustgurt) =====
+function onHr(e){
+  const d=e.target.value,f=d.getUint8(0),v=(f&1)?d.getUint16(1,true):d.getUint8(1);
+  if(v>0&&v<250){hrNow=v;hrStrapTs=Date.now();draw();}
+}
+let hrStrapTs=0;
+async function hrGatt(){
+  const srv=await hrDev.gatt.connect(),svc=await srv.getPrimaryService("heart_rate");
+  const ch=await svc.getCharacteristic("heart_rate_measurement");
+  ch.addEventListener("characteristicvaluechanged",onHr);
+  await ch.startNotifications();
+}
+async function hrReconnect(){ if(!hrDev)return; try{await hrGatt();}catch(e){setTimeout(hrReconnect,3000);} }
+async function connectHR(){
+  if(!navigator.bluetooth){$("hrinfo").textContent="Bluetooth geht hier nicht – bitte in Chrome öffnen.";return;}
+  try{
+    hrDev=await navigator.bluetooth.requestDevice({filters:[{services:["heart_rate"]}]});
+    hrDev.addEventListener("gattserverdisconnected",()=>{hrNow=0;draw();setTimeout(hrReconnect,2000);});
+    $("hrinfo").textContent="Verbinde …";
+    for(let i=1;;i++){
+      try{await hrGatt();break;}
+      catch(err){
+        if(i>=4)throw err;
+        $("hrinfo").textContent="Verbinde … Versuch "+(i+1)+"/4";
+        try{hrDev.gatt.disconnect();}catch(e2){}
+        await new Promise(r=>setTimeout(r,1500));
+      }
+    }
+    $("hrinfo").textContent="✓ Verbunden: "+(hrDev.name||"Gurt");
+  }catch(e){ $("hrinfo").textContent="Nicht verbunden: "+(e.name==="NotFoundError"?"kein Gurt gewählt":(e.message||e.name))+" – Gurt angelegt, nass und in den Android-Einstellungen gekoppelt?"; }
+}
+$("hrbtn").onclick=connectHR;
+
+// ===== Laufband (Bluetooth FTMS, Treadmill Data 0x2ACD) =====
+let tmDev=null,tmNow={kmh:0,dist:0,incl:0,hr:0,ts:0},tmRaw=[],tmBase=null;
+let tmSpS=0,tmSpT=0,tmMaxKmh=0;
+function tmActive(){return tmDev&&Date.now()-tmNow.ts<4000;}
+function parseTreadmill(dv){
+  let o=2;const f=dv.getUint16(0,true),r={};
+  if(!(f&1)){r.kmh=dv.getUint16(o,true)/100;o+=2;}
+  if(f&2)o+=2;                                  // Ø-Tempo
+  if(f&4){r.dist=dv.getUint8(o)|(dv.getUint8(o+1)<<8)|(dv.getUint8(o+2)<<16);o+=3;}
+  if(f&8){r.incl=dv.getInt16(o,true)/10;o+=4;}  // Steigung % + Rampenwinkel
+  if(f&16)o+=4;                                 // Höhenmeter +/-
+  if(f&32)o+=1;                                 // Pace
+  if(f&64)o+=1;                                 // Ø-Pace
+  if(f&128)o+=5;                                // Energie
+  if(f&256){r.hr=dv.getUint8(o);o+=1;}          // Puls vom Laufband
+  return r;
+}
+function onTm(e){
+  const dv=e.target.value;
+  if(tmRaw.length<6){let h="";for(let i=0;i<dv.byteLength;i++)h+=p2(dv.getUint8(i).toString(16));tmRaw.push(h);}
+  let r;try{r=parseTreadmill(dv);}catch(x){return;}
+  if(r.kmh!==undefined)tmNow.kmh=r.kmh;
+  if(r.dist!==undefined)tmNow.dist=r.dist;
+  if(r.incl!==undefined)tmNow.incl=r.incl;
+  if(r.hr!==undefined)tmNow.hr=r.hr;
+  tmNow.ts=Date.now();
+  if(tmNow.hr>0&&Date.now()-hrStrapTs>4000)hrNow=tmNow.hr;   // Fallback: Puls vom Laufband
+  if(active&&!tmBase)tmBase={dist:tmNow.dist};
+  draw();
+}
+async function tmGatt(){
+  const srv=await tmDev.gatt.connect(),svc=await srv.getPrimaryService(0x1826);
+  const ch=await svc.getCharacteristic(0x2ACD);
+  ch.addEventListener("characteristicvaluechanged",onTm);
+  await ch.startNotifications();
+}
+async function tmReconnect(){ if(!tmDev)return; try{await tmGatt();}catch(e){setTimeout(tmReconnect,3000);} }
+async function connectTm(all){
+  if(!navigator.bluetooth){$("tminfo").textContent="Bluetooth geht hier nicht – bitte in Chrome öffnen.";return;}
+  try{
+    tmDev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:[0x1826]}:{filters:[{services:[0x1826]}]});
+    tmDev.addEventListener("gattserverdisconnected",()=>{tmNow.ts=0;draw();setTimeout(tmReconnect,2000);});
+    $("tminfo").textContent="Verbinde …";
+    for(let i=1;;i++){
+      try{await tmGatt();break;}
+      catch(err){
+        if(i>=4)throw err;
+        $("tminfo").textContent="Verbinde … Versuch "+(i+1)+"/4";
+        try{tmDev.gatt.disconnect();}catch(e2){}
+        await new Promise(r=>setTimeout(r,1500));
+      }
+    }
+    $("tminfo").textContent="✓ Verbunden: "+(tmDev.name||"Laufband")+" – Band starten, dann kommen die Werte.";
+    $("tmdata").classList.remove("hide");draw();
+  }catch(e){
+    $("tminfo").textContent="Nicht verbunden: "+(e.name==="NotFoundError"?"kein Gerät gefunden/gewählt. Hersteller-App schließen, Laufband neu einschalten, dann „Alle Geräte anzeigen“ probieren.":(e.message||e.name));
+    if(!tmDev||!tmDev.gatt.connected)tmDev=null;
+  }
+}
+$("tmbtn").onclick=()=>connectTm(false);
+$("tmall").onclick=()=>connectTm(true);
+
+// ===== Zone =====
+function gaUpdate(){
+  const lo=Math.round(.60*hrmax()),hi=Math.round(.75*hrmax()),z=$("zone");
+  if(!hrNow){$("hr").textContent=hrDev?"❤️ …":"";z.textContent="";z.className="";document.body.classList.remove("ga");return;}
+  $("hr").textContent="❤️ "+hrNow;
+  const inb=hrNow>=lo&&hrNow<=hi;
+  document.body.classList.toggle("ga",inb&&!paused&&active);
+  if(inb){z.textContent="✅ AUSDAUER-ZONE "+lo+"–"+hi;z.className="ga";}
+  else{z.className="";z.textContent=(hrNow<lo?"↑ zu locker":"↓ zu hart")+" · Ziel "+lo+"–"+hi+" · "+ZNAME[zoneOf(hrNow)];}
+}
+function updateLive(){
+  const sv=sparkSvg();
+  $("live").innerHTML=sv||'<text x="150" y="95" font-size="11" fill="#fff" text-anchor="middle" fill-opacity=".8">Diagramm startet nach wenigen Sekunden …</text>';
+  $("live").classList.remove("hide");
+}
+// ===== Anzeige =====
+function draw(){
+  const timed=MODE==="timer";
+  const s=timed?Math.max(0,P-t):t;
+  $("time").textContent=mmss(timed?Math.ceil(s):s);
+  $("label").textContent=paused?"Pause":(timed?"Noch":"Zeit");
+  $("top").firstElementChild.textContent=timed?"Timer "+mmss(P):"Offen";
+  $("stepinfo").textContent=timed?"gelaufen "+mmss(t):"";
+  if(timed&&P>0){$("bar").classList.remove("hide");$("bar").firstElementChild.style.width=(100*Math.min(1,t/P))+"%";}
+  gaUpdate();
+  if(tmDev){
+    const on=tmActive(),kmh=tmNow.kmh,pc=paceOf(kmh);
+    const cell=(l,v)=>"<div><b>"+v+"</b>"+l+"</div>";
+    const dm=tmBase?tmNow.dist-tmBase.dist:null;
+    $("tmdata").innerHTML=cell("km/h",on?kmh.toFixed(1):"–")+cell("min/km",on&&pc?mmss(pc):"–")+cell("Steigung %",on?tmNow.incl.toFixed(1):"–")+
+      cell("Strecke km",dm!==null?(dm/1000).toFixed(2):"–")+cell("Ø km/h",tmSpT>0?(tmSpS/tmSpT).toFixed(1):"–")+cell("max km/h",tmMaxKmh?tmMaxKmh.toFixed(1):"–");
+  }
+  $("stats").textContent=hrT>0?"Ø "+Math.round(hrS/hrT)+" · max "+hrMaxSeen+" bpm":"";
+}
+
+// ===== Ablauf =====
+function tick(){
+  const now=performance.now(),dt=(now-lastTick)/1000;lastTick=now;
+  if(paused||!active)return;
+  const before=Math.ceil(P-t);
+  t+=Math.min(dt,5);
+  if(hrNow){
+    hrS+=hrNow*dt;hrT+=dt;zoneSec[zoneOf(hrNow)]+=dt;
+    if(hrNow>hrMaxSeen)hrMaxSeen=hrNow;if(hrNow<hrMinSeen)hrMinSeen=hrNow;
+  }
+  const on=tmActive();
+  if(on&&tmNow.kmh>0.5){tmSpS+=tmNow.kmh*dt;tmSpT+=dt;if(tmNow.kmh>tmMaxKmh)tmMaxKmh=tmNow.kmh;}
+  if((hrNow||on)&&t-lastSample>=5){lastSample=t;series.push([Math.round(t),hrNow||null,on?tmNow.kmh:null,on?tmNow.incl:null,on&&tmBase?tmNow.dist-tmBase.dist:null]);updateLive();}
+  if(MODE==="timer"){
+    const after=Math.ceil(Math.max(P-t,0));
+    if(after!==before&&after>0&&after<=3)beep();
+    if(t>=P){t=P;finish();return;}
+  }
+  draw();
+}
+function begin(){
+  ensureAudio();
+  P=MODE==="timer"?mins()*60:0;
+  $("start").classList.add("hide");
+  t=0;series=[];lastSample=-99;hrS=0;hrT=0;hrMaxSeen=0;hrMinSeen=999;zoneSec=[0,0,0,0,0];
+  tmSpS=0;tmSpT=0;tmMaxKmh=0;tmBase=tmDev&&tmNow.ts?{dist:tmNow.dist}:null;
+  result=null;paused=false;active=true;sessionStart=new Date();
+  $("pause").textContent="Pause";$("end").classList.remove("hide");
+  $("summary").classList.add("hide");$("save").classList.add("hide");$("spark").classList.add("hide");
+  document.body.className="run";
+  running=true;keepAwake();
+  lastTick=performance.now();
+  if(MODE==="timer")bellUp();
+  draw();updateLive();
+  clearInterval(timer);timer=setInterval(tick,100);
+}
+function sparkSvg(){
+  const hrS_=series.filter(x=>x[1]);
+  if(hrS_.length<2&&series.filter(x=>x[2]!=null).length<2)return "";
+  const maxT=series[series.length-1][0]||1;
+  const L=30,R=270,T=10,B=140;
+  const X=tt=>L+(R-L)*tt/maxT;
+  let g='<line x1="'+L+'" y1="'+B+'" x2="'+R+'" y2="'+B+'" stroke="#fff" stroke-opacity=".4"/>';
+  if(hrS_.length>=2){
+    const hv=hrS_.map(x=>x[1]);
+    const lo=Math.min.apply(null,hv)-5,hi=Math.max.apply(null,hv)+5;
+    const YH=v=>B-(B-T)*(v-lo)/(hi-lo);
+    const zl=Math.round(.60*hrmax()),zh=Math.round(.75*hrmax());
+    const y1=Math.max(T,Math.min(B,YH(zh))),y2=Math.max(T,Math.min(B,YH(zl)));
+    if(y2>y1)g+='<rect x="'+L+'" y="'+y1.toFixed(1)+'" width="'+(R-L)+'" height="'+(y2-y1).toFixed(1)+'" fill="#ffffff" fill-opacity=".22"/>';
+    g+='<polyline fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" points="'+hrS_.map(x=>X(x[0]).toFixed(1)+","+YH(x[1]).toFixed(1)).join(" ")+'"/>';
+    g+='<text x="2" y="'+(T+8)+'" font-size="9" fill="#fff">'+Math.round(hi-5)+'</text><text x="2" y="'+B+'" font-size="9" fill="#fff">'+Math.round(lo+5)+'</text>';
+  }
+  const sp=series.filter(x=>x[2]!=null);
+  if(sp.length>1){
+    const sv=sp.map(x=>x[2]),sLo=Math.min.apply(null,sv)-0.5,sHi=Math.max.apply(null,sv)+0.5;
+    const YS=v=>B-(B-T)*(v-sLo)/(sHi-sLo);
+    g+='<polyline fill="none" stroke="#ffd43b" stroke-width="2" stroke-linejoin="round" points="'+sp.map(x=>X(x[0]).toFixed(1)+","+YS(x[2]).toFixed(1)).join(" ")+'"/>';
+    g+='<text x="'+(R+3)+'" y="'+(T+8)+'" font-size="9" fill="#ffd43b">'+(sHi-0.5).toFixed(1)+'</text><text x="'+(R+3)+'" y="'+B+'" font-size="9" fill="#ffd43b">'+(sLo+0.5).toFixed(1)+'</text>';
+  }
+  g+='<text x="'+L+'" y="152" font-size="9" fill="#fff">0</text><text x="'+((L+R)/2)+'" y="152" font-size="9" fill="#fff" text-anchor="middle">'+mmss(maxT/2)+'</text><text x="'+R+'" y="152" font-size="9" fill="#fff" text-anchor="end">'+mmss(maxT)+'</text>';
+  g+='<text x="'+L+'" y="165" font-size="9" fill="#fff">Weiß: Puls (links) · helle Fläche = Ausdauerzone</text>';
+  g+='<text x="'+L+'" y="177" font-size="9" fill="#ffd43b">Gelb: Tempo km/h (rechts)</text>';
+  return g;
+}
+function buildResult(){
+  const end=new Date(),zs=zoneSec.map(x=>Math.round(x));
+  const avg=hrT>0?Math.round(hrS/hrT):null;
+  const meter=tmBase?tmNow.dist-tmBase.dist:null;
+  result={typ:"laufband",datum:dstr(sessionStart),start:tstr(sessionStart),ende:tstr(end),
+    modus:MODE,geplantSek:MODE==="timer"?P:null,gesamtSek:Math.round(t),
+    maxPulsEinstellung:hrmax(),
+    puls:avg?{avg:avg,max:hrMaxSeen,min:hrMinSeen<999?hrMinSeen:null}:null,
+    zonenSek:avg?{Z1_unter60:zs[0],Z2_60bis70:zs[1],Z3_70bis80:zs[2],Z4_80bis90:zs[3],Z5_ueber90:zs[4]}:null,
+    laufband:tmSpT>0?{kmhAvg:Math.round(tmSpS/tmSpT*10)/10,kmhMax:tmMaxKmh,meter:meter,
+      paceAvgSekProKm:(meter&&meter>100)?Math.round(t/meter*1000):null,rohdatenHex:tmRaw}:null,
+    verlaufSpalten:["sek","puls","kmh","steigungProzent","meter"],
+    verlauf:series};
+  $("summary").textContent=result.datum+"  "+result.start+"–"+result.ende+"\n"+
+    "Zeit: "+mmss(result.gesamtSek)+(MODE==="timer"?" (Ziel "+mmss(P)+")":"")+
+    (result.laufband?"\nØ "+result.laufband.kmhAvg+" km/h · max "+result.laufband.kmhMax+" km/h"+(meter!==null?" · "+(meter/1000).toFixed(2)+" km":"")+(result.laufband.paceAvgSekProKm?"\nØ Pace "+mmss(result.laufband.paceAvgSekProKm)+" /km":""):"\nKeine Laufband-Daten aufgezeichnet")+
+    (avg?"\nPuls Ø "+avg+" · max "+hrMaxSeen+" · min "+result.puls.min+" bpm\n"+
+      ZNAME.map((n,i)=>n+": "+mmss(zs[i])).join("\n"):"\nKein Puls aufgezeichnet");
+  $("summary").classList.remove("hide");$("save").classList.remove("hide");
+  const sv=sparkSvg();if(sv){$("spark").innerHTML=sv;$("spark").classList.remove("hide");}
+}
+async function saveResult(){
+  if(!result)return;
+  const name="laufband_"+result.datum+"_"+result.start.slice(0,5).replace(":","-")+".json";
+  const text=JSON.stringify(result,null,2);
+  for(const type of ["application/json","text/plain"]){
+    const file=new File([text],name,{type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:name});$("zone").textContent="Geteilt – in Google Drive in den Trainingsordner legen.";return;}
+      catch(e){ if(e&&e.name==="AbortError")return; }
+    }
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();
+  $("zone").textContent="Datei heruntergeladen: "+name+" – bitte in den Drive-Trainingsordner legen.";
+}
+let endArm=0;
+function endEarly(){
+  if(!active)return;
+  if(Date.now()-endArm>3000){endArm=Date.now();$("end").textContent="Sicher?";setTimeout(()=>{$("end").textContent="Beenden";},3000);return;}
+  $("end").textContent="Beenden";finish();
+}
+function finish(){
+  clearInterval(timer);active=false;document.body.className="done";
+  $("label").textContent="Fertig";$("time").textContent=mmss(t);
+  $("hr").textContent="";$("zone").textContent="";$("stats").textContent="";
+  $("end").classList.add("hide");$("bar").classList.add("hide");$("live").classList.add("hide");
+  $("pause").textContent="Nochmal";paused=false;doneJingle();
+  buildResult();releaseAwake();
+}
+$("go").onclick=begin;
+$("pause").onclick=()=>{
+  if(!active){location.reload();return;}
+  paused=!paused;$("pause").textContent=paused?"Weiter":"Pause";
+  document.body.className=paused?"pause":"run";
+  lastTick=performance.now();draw();
+};
+$("save").onclick=saveResult;
+$("end").onclick=endEarly;
+window.addEventListener("beforeunload",e=>{ if(active){e.preventDefault();e.returnValue="";} });
+</script>
+</body>
+</html>
